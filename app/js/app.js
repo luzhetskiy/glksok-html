@@ -679,7 +679,10 @@ document.addEventListener("DOMContentLoaded", () => {
     let draggableZone = null;
     let touchStartX, touchStartY;
     let touchStartTime = 0;
+    let holdTimer = null;
+    let touchHoldActive = false;
     const holdDuration = 1000;
+    const saveChains = new WeakMap();
 
     draggableZones.forEach((zone) => {
       const draggableItems = zone.querySelectorAll(".draggable");
@@ -714,22 +717,27 @@ document.addEventListener("DOMContentLoaded", () => {
       const order = Array.from(zone.querySelectorAll(".draggable")).map(
         (item) => parseInt(item.dataset.cardPk, 10),
       );
-      fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCookie("csrftoken"),
-        },
-        body: JSON.stringify({ order: order }),
-      })
-        .then((response) => {
-          if (!response.ok) throw new Error(response.status);
-          return response.json();
+      const send = () =>
+        fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie("csrftoken"),
+          },
+          body: JSON.stringify({ order: order }),
         })
-        .then((data) => {
-          if (!data.ok) throw new Error("reorder rejected");
-        })
-        .catch(() => window.location.reload());
+          .then((response) => {
+            if (!response.ok) throw new Error(response.status);
+            return response.json();
+          })
+          .then((data) => {
+            if (!data.ok) throw new Error("reorder rejected");
+          })
+          .catch(() => window.location.reload());
+      // сериализуем сохранения по зоне: запоздавший первый запрос
+      // не должен перетереть порядок более позднего
+      const chain = (saveChains.get(zone) || Promise.resolve()).then(send);
+      saveChains.set(zone, chain);
     }
 
     function dragStart(event) {
@@ -800,10 +808,12 @@ document.addEventListener("DOMContentLoaded", () => {
       draggedHandle = draggedItem.querySelector(".draggable-handle");
       draggableZone = draggedItem.closest(".draggable-zone");
       touchStartTime = Date.now();
+      touchHoldActive = false;
       draggedHandle.draggable = false;
 
-      setTimeout(() => {
+      holdTimer = setTimeout(() => {
         if (draggedItem && Date.now() - touchStartTime >= holdDuration) {
+          touchHoldActive = true;
           draggedItem.classList.add("dragging");
           event.target.addEventListener("touchmove", touchMove);
           document.documentElement.style.overflow = "hidden";
@@ -811,6 +821,23 @@ document.addEventListener("DOMContentLoaded", () => {
       }, holdDuration);
 
       event.target.addEventListener("touchend", touchEnd);
+      event.target.addEventListener("touchcancel", touchCancel);
+    }
+
+    function touchCancel(event) {
+      clearTimeout(holdTimer);
+      event.target.removeEventListener("touchmove", touchMove);
+      event.target.removeEventListener("touchend", touchEnd);
+      event.target.removeEventListener("touchcancel", touchCancel);
+      touchHoldActive = false;
+      if (draggedItem) {
+        draggedItem.classList.remove("dragging");
+        draggedItem.style = "";
+      }
+      document.documentElement.style = "";
+      if (draggedHandle) draggedHandle.draggable = true;
+      draggedItem = null;
+      draggableZone = null;
     }
 
     function touchMove(event) {
@@ -839,12 +866,24 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function touchEnd(event) {
+      clearTimeout(holdTimer);
       event.target.removeEventListener("touchmove", touchMove);
       event.target.removeEventListener("touchend", touchEnd);
+      event.target.removeEventListener("touchcancel", touchCancel);
 
+      const wasActive = touchHoldActive;
+      touchHoldActive = false;
       draggedItem.classList.remove("dragging");
       draggedItem.style = "";
       document.documentElement.style = "";
+
+      // короткий жест без удержания — не перетаскивание: не сохраняем
+      if (!wasActive) {
+        draggedHandle.draggable = true;
+        draggedItem = null;
+        draggableZone = null;
+        return;
+      }
 
       const target = document.elementFromPoint(
         event.changedTouches[0].clientX,
