@@ -701,6 +701,37 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     });
 
+    function getCookie(name) {
+      const match = document.cookie.match(
+        new RegExp("(^|;\\s*)" + name + "=([^;]*)"),
+      );
+      return match ? decodeURIComponent(match[2]) : null;
+    }
+
+    function persistOrder(zone) {
+      const url = zone.dataset.reorderUrl;
+      if (!url) return;
+      const order = Array.from(zone.querySelectorAll(".draggable")).map(
+        (item) => parseInt(item.dataset.cardPk, 10),
+      );
+      fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": getCookie("csrftoken"),
+        },
+        body: JSON.stringify({ order: order }),
+      })
+        .then((response) => {
+          if (!response.ok) throw new Error(response.status);
+          return response.json();
+        })
+        .then((data) => {
+          if (!data.ok) throw new Error("reorder rejected");
+        })
+        .catch(() => window.location.reload());
+    }
+
     function dragStart(event) {
       event.dataTransfer.setData("text/html", event.target.outerHTML);
       event.dataTransfer.setData("text/plain", "dragged");
@@ -718,7 +749,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const target = event.target.closest(".draggable");
 
-      if (draggedItem && draggedItem !== target) {
+      if (draggedItem && target && draggedItem !== target) {
         target.classList.add("dragover");
       }
     }
@@ -726,7 +757,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function dragLeave(event) {
       const target = event.target.closest(".draggable");
 
-      if (draggedItem && draggedItem !== target) {
+      if (draggedItem && target && draggedItem !== target) {
         target.classList.remove("dragover");
       }
     }
@@ -735,11 +766,11 @@ document.addEventListener("DOMContentLoaded", () => {
       event.preventDefault();
 
       const dragged = event.dataTransfer.getData("text/plain");
-      const draggableZone = draggedItem.closest(".draggable-zone");
+      const draggableZone = draggedItem && draggedItem.closest(".draggable-zone");
       if (dragged === "dragged") {
         const target = event.target.closest(".draggable");
 
-        if (draggedItem && draggedItem !== target) {
+        if (draggedItem && target && draggedItem !== target) {
           const temp = document.createElement("div");
           draggedItem.parentNode.insertBefore(temp, draggedItem);
           target.parentNode.insertBefore(draggedItem, target);
@@ -750,13 +781,16 @@ document.addEventListener("DOMContentLoaded", () => {
           draggableItems.forEach((item, index) => {
             item.setAttribute("data-position", index + 1);
           });
+          persistOrder(draggableZone);
         }
       }
 
-      const draggableItems = draggableZone.querySelectorAll(".draggable");
-      draggableItems.forEach((item) => {
-        item.classList.remove("dragover");
-      });
+      if (draggableZone) {
+        const draggableItems = draggableZone.querySelectorAll(".draggable");
+        draggableItems.forEach((item) => {
+          item.classList.remove("dragover");
+        });
+      }
     }
 
     function touchStart(event) {
@@ -834,6 +868,7 @@ document.addEventListener("DOMContentLoaded", () => {
         updatedDraggableItems.forEach((item, index) => {
           item.setAttribute("data-position", index + 1);
         });
+        persistOrder(draggableZone);
       }
 
       const draggableItems = draggableZone.querySelectorAll(".draggable");
