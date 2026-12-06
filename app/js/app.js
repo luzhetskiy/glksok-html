@@ -182,11 +182,13 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   function restrictInputToHex() {
-    document.querySelectorAll(".form-control-id")?.forEach(function (input) {
-      input.addEventListener("input", function () {
-        this.value = this.value.replace(/[^0-9A-Fa-f]/g, "");
+    document
+      .querySelectorAll(".form-control-id, .form-control-hex")
+      ?.forEach(function (input) {
+        input.addEventListener("input", function () {
+          this.value = this.value.replace(/[^0-9A-Fa-f]/g, "");
+        });
       });
-    });
   }
 
   function allowNumbersOnly() {
@@ -206,7 +208,9 @@ document.addEventListener("DOMContentLoaded", () => {
             }
           }
 
-          if (!/^\d{1,}$/.test(numbersOnly)) {
+          // лимит длины проверяем ПОСЛЕ фильтра цифр: иначе вставленное
+          // значение с пробелами молча обрежется и уйдёт неверная сумма
+          if (!/^\d{1,10}$/.test(numbersOnly)) {
             this.classList.add("is-invalid");
             this.parentElement.classList.add("is-invalid");
           } else {
@@ -295,6 +299,12 @@ document.addEventListener("DOMContentLoaded", () => {
       } else if (field.classList.contains("form-control-id")) {
         const pattern = /^[0-9A-Fa-f]{14}$/;
         invalid = !pattern.test(field.value.trim());
+      } else if (field.classList.contains("form-control-hex")) {
+        const pattern = /^[0-9A-Fa-f]{1,32}$/;
+        invalid = !pattern.test(field.value.trim());
+      } else if (field.classList.contains("form-control-numbers")) {
+        const pattern = /^\d{1,10}$/;
+        invalid = !pattern.test(field.value.trim());
       } else {
         invalid = field.value.trim() === "";
       }
@@ -331,6 +341,15 @@ document.addEventListener("DOMContentLoaded", () => {
         if (i.classList.contains("form-control-id")) {
           const hexPattern = /^[0-9A-Fa-f]{14}$/;
           if (!hexPattern.test(value)) return false;
+        }
+
+        if (i.classList.contains("form-control-hex")) {
+          const hexPattern = /^[0-9A-Fa-f]{1,32}$/;
+          if (!hexPattern.test(value)) return false;
+        }
+
+        if (i.classList.contains("form-control-numbers")) {
+          if (!/^\d{1,10}$/.test(value)) return false;
         }
 
         if (i.type === "email") {
