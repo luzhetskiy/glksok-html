@@ -22,7 +22,7 @@ import stylglob from 'gulp-noop'
 import postCss from 'gulp-postcss'
 import cssnano from 'cssnano'
 import autoprefixer from 'autoprefixer'
-import imagemin from 'gulp-imagemin'
+import imagemin, { gifsicle, mozjpeg, optipng, svgo } from 'gulp-imagemin'
 import changed from 'gulp-changed'
 import concat from 'gulp-concat'
 import rsync from 'gulp-rsync'
@@ -111,7 +111,18 @@ function styles() {
 function images() {
 	return src(['app/images/src/**/*'])
 		.pipe(changed('app/images/dist'))
-		.pipe(imagemin())
+		// removeViewBox из preset-default SVGO лишает SVG масштабируемости:
+		// без viewBox браузер растягивает рисунок под box элемента (лого сжимается в адаптиве)
+		.pipe(imagemin([
+			gifsicle(),
+			mozjpeg(),
+			optipng(),
+			svgo({
+				plugins: [
+					{ name: 'preset-default', params: { overrides: { removeViewBox: false } } }
+				]
+			}),
+		]))
 		.pipe(dest('app/images/dist'))
 		.pipe(browserSync.stream())
 }
